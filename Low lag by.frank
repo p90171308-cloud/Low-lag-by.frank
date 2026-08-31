@@ -1,0 +1,161 @@
+-- Low lag by.frank (Advanced: Toggle, Draggable, Resizable)
+local Players = game:GetService("Players")
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+-- กันซ้ำ
+if playerGui:FindFirstChild("LowLagFrankGUI") then
+    playerGui.LowLagFrankGUI:Destroy()
+end
+
+-- สร้าง ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LowLagFrankGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- สร้างกรอบหน้าต่างหลัก (Frame)
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 220, 0, 160)
+mainFrame.Position = UDim2.new(0.05, 0, 0.15, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true -- ลากหน้าจอได้
+mainFrame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = mainFrame
+
+-- หัวข้อ (Title) ชื่อสคริปต์
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 35)
+titleLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+titleLabel.BorderSizePixel = 0
+titleLabel.Text = "Low lag by.frank"
+titleLabel.TextColor3 = Color3.fromRGB(0, 255, 128)
+titleLabel.TextSize = 15
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 10)
+titleCorner.Parent = titleLabel
+
+-- ปุ่มกดเปิด/ปิดโหมดลดแลค
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0.85, 0, 0, 45)
+toggleButton.Position = UDim2.new(0.075, 0, 0.3, 0)
+toggleButton.BackgroundColor3 = Color3.fromRGB(0, 160, 255)
+toggleButton.BorderSizePixel = 0
+toggleButton.Text = "สถานะ: ปิดอยู่ (กดเพื่อเปิด)"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.TextSize, toggleButton.Font = 12, Enum.Font.GothamBold
+toggleButton.Parent = mainFrame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = toggleButton
+
+-- ปุ่มย่อ/ขยายขนาดหน้าต่าง (Resize Button จำลองมุมขวาล่าง)
+local resizeButton = Instance.new("TextButton")
+resizeButton.Size = UDim2.new(0, 25, 0, 25)
+resizeButton.Position = UDim2.new(1, -25, 1, -25)
+resizeButton.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+resizeButton.BorderSizePixel = 0
+resizeButton.Text = "↔"
+resizeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+resizeButton.TextSize = 12
+resizeButton.Parent = mainFrame
+
+local resCorner = Instance.new("UICorner")
+resCorner.CornerRadius = UDim.new(0, 4)
+resCorner.Parent = resizeButton
+
+-- ระบบขยายหน้าต่างด้วยการลากปุ่ม Resize
+local UserInputService = game:GetService("UserInputService")
+local resizing = false
+local resizeInput
+
+resizeButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        resizing = true
+        resizeInput = input
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input == resizeInput then
+        resizing = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - resizeInput.Position
+        local newWidth = math.clamp(mainFrame.AbsoluteSize.X + delta.X, 180, 400)
+        local newHeight = math.clamp(mainFrame.AbsoluteSize.Y + delta.Y, 120, 300)
+        mainFrame.Size = UDim2.new(0, newWidth, 0, newHeight)
+        resizeInput = input
+    end
+end)
+
+-- เก็บค่าสภาพแวดล้อมเดิมไว้ตอนกดปิด
+local originalMaterials = {}
+local isOptimized = false
+
+toggleButton.MouseButton1Click:Connect(function()
+    local lighting = game:GetService("Lighting")
+    
+    if not isOptimized then
+        -- เปิดโหมดลดแลค
+        isOptimized = true
+        toggleButton.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
+        toggleButton.Text = "สถานะ: เปิดใช้งาน (ชุดไม่พัง)"
+
+        lighting.GlobalShadows = false
+        lighting.FogEnd = 9e9
+
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") then
+                local isCharacterPart = false
+                local parent = v.Parent
+                while parent and parent ~= workspace do
+                    if parent:IsA("Model") and parent:FindFirstChildOfClass("Humanoid") then
+                        isCharacterPart = true
+                        break
+                    end
+                    parent = parent.Parent
+                end
+                
+                if not isCharacterPart then
+                    originalMaterials[v] = v.Material -- บันทึกค่าเดิมไว้
+                    v.Material = Enum.Material.SmoothPlastic
+                    v.Reflectance = 0
+                end
+            elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
+                originalMaterials[v] = v.Enabled
+                v.Enabled = false
+            end
+        end
+    else
+        -- ปิดโหมดลดแลค (คืนค่าเดิม)
+        isOptimized = false
+        toggleButton.BackgroundColor3 = Color3.fromRGB(0, 160, 255)
+        toggleButton.Text = "สถานะ: ปิดอยู่ (กดเพื่อเปิด)"
+
+        lighting.GlobalShadows = true
+
+        for obj, mat in pairs(originalMaterials) do
+            if obj and obj.Parent then
+                if obj:IsA("BasePart") then
+                    obj.Material = mat
+                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") then
+                    obj.Enabled = mat
+                end
+            end
+        end
+        originalMaterials = {}
+    end
+end)
